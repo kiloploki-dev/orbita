@@ -492,6 +492,22 @@ async function traerLista(enlace) {
   location.hash = `#lista/${l.id}`;
 }
 
+// Listas oficiales de Spotify: se renuevan solas cada día o cada semana.
+const TENDENCIA = [
+  ['37i9dQZEVXbNFJfN1Vw8d9', 'Top 50 España', 'Lo más escuchado hoy'],
+  ['37i9dQZEVXbMDoHDwVN2tF', 'Top 50 Mundial', 'Lo más escuchado hoy'],
+  ['37i9dQZEVXbJwoKy8qKpHG', 'Semanal España', 'Las canciones de la semana'],
+  ['37i9dQZEVXbNG2KDcFcKOF', 'Semanal Mundial', 'Las canciones de la semana'],
+  ['37i9dQZF1DXaxEKcoCdWHD', 'Éxitos España', 'Selección de Spotify'],
+  ['37i9dQZF1DXcBWIGoYBM5M', 'Today’s Top Hits', 'Selección de Spotify'],
+  ['37i9dQZF1DX10zKzsJ2jva', 'Viva Latino', 'Lo latino del momento'],
+  ['37i9dQZF1DWVskFRGurTfg', 'Hits Urbanos', 'Urbano y reguetón'],
+  ['37i9dQZF1DX0XUsuxWHRQd', 'RapCaviar', 'Rap del momento'],
+  ['37i9dQZF1DX4dyzvuaRJ0n', 'mint', 'Electrónica'],
+];
+const tendencia = () => `<h2>En tendencia</h2><p class="nota">Toca una y se queda en tus listas, al día sin hacer nada.</p>
+  <div class="exitos">${TENDENCIA.map(([id, n, d], i) => `<button data-accion="tendencia" data-id="${id}" style="--h:${tono(n)};--i:${i}"><b>${esc(n)}</b><span>${d}</span></button>`).join('')}</div>`;
+
 // ---------- archivos propios ----------
 const ES_AUDIO = /\.(mp3|m4a|aac|flac|wav|ogg|opus|weba)$/i;
 
@@ -733,7 +749,7 @@ function pintar() {
   } else if (ruta === 'spotify') {
     v.innerHTML = `<h1>Traer de Spotify</h1><p class="nota">En Spotify abre tu lista, pulsa <b>⋯ → Compartir → Copiar enlace</b> y pégalo aquí. Tiene que ser pública. Órbita la vuelve a leer sola para traer los cambios.</p>
       <form id="form-spotify" class="clave"><input name="enlace" type="url" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" required><button class="boton principal">Traer lista</button></form>
-      ${bd.claveYT ? '' : '<p class="nota">Para oír las canciones activa YouTube una vez. <a class="boton" href="#youtube">Activar</a></p>'}`;
+      ${bd.claveYT ? '' : '<p class="nota">Para oír las canciones activa YouTube una vez. <a class="boton" href="#youtube">Activar</a></p>'}${tendencia()}`;
   } else if (ruta === 'ia') {
     v.innerHTML = cargando('al');
     hueco('#al', () => F.pistasDeAlbum(arg), p => `<h1>${esc(p[0].album)}</h1><p class="nota">${esc(p[0].artist)} · <a href="https://archive.org/details/${encodeURIComponent(arg)}" target="_blank" rel="noopener">ficha y licencia</a></p>${tocarTodo(p)}${filas(p)}`);
@@ -813,6 +829,7 @@ $('#vista').addEventListener('click', e => {
     exportar,
     'nueva-lista': () => crearLista(),
     actualizar: () => sincronizar(lista).then(() => { pintarMenu(); pintar(); avisar('Lista al día'); }, e => avisar(e.message)),
+    tendencia: () => traerLista(`spotify:playlist:${b.dataset.id}`),
     'quitar-clave': () => { delete bd.claveYT; guardar(); pintar(); },
     mas: () => verMas(b),
     dj,
