@@ -227,3 +227,7 @@ main{background:rgba(34,28,52,.22);backdrop-filter:none}
 @keyframes sube{from{opacity:0;transform:translateY(22px) rotateX(-25deg)}}
 @media(pointer:coarse){.exitos button:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){.exitos button{animation:none;transition:none}}
+.traer{display:flex;align-items:center;gap:14px;margin:18px 0;padding:16px 18px;border-radius:18px;text-decoration:none;color:#fff;background:linear-gradient(110deg,#178a45,#0e4d3a 55%,#4b2a6e);box-shadow:0 12px 30px rgba(29,185,84,.28);transition:transform .2s}
+.traer:hover{transform:translateY(-3px)}
+.traer i{font-style:normal;font-size:24px;width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;background:#1ed760;color:#06210f}
+.traer strong,.traer span{display:block}.traer span{font-size:13px;opacity:.85}

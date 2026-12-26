@@ -413,13 +413,14 @@ function dialogo(html, alAceptar) {
 const botones = ok => `<div class="acciones"><button class="boton principal" value="ok">${ok}</button><button class="boton" value="" formnovalidate>Cancelar</button></div>`;
 
 function pedirNombre(titulo, valor, hecho) {
-  dialogo(`<h3>${titulo}</h3><input name="n" value="${esc(valor)}" required maxlength="60" autofocus>${botones('Guardar')}`,
+  dialogo(`<h3>${titulo}</h3><input name="n" value="${esc(valor)}" required maxlength="200" autofocus>${botones('Guardar')}`,
     (r, d) => { const n = d.querySelector('[name=n]').value.trim(); if (r === 'ok' && n) hecho(n); });
 }
 const confirmar = (titulo, hecho) => dialogo(`<h3>${esc(titulo)}</h3>${botones('Sí')}`, r => r === 'ok' && hecho());
 
 function crearLista(pista) {
-  pedirNombre('Nueva lista', '', nombre => {
+  pedirNombre(pista ? 'Nueva lista' : 'Nueva lista (nombre o enlace de Spotify)', '', nombre => {
+    if (!pista && idSpotify(nombre)) return traerLista(nombre);
     const l = { id: Date.now().toString(36), nombre, ids: [] };
     bd.listas.push(l);
     if (pista) anadir(l, pista);
@@ -670,6 +671,7 @@ function pintarInicio(v) {
       <div class="eq-escena"><canvas aria-hidden="true"></canvas><button class="eq-caratula" aria-label="Reproducir esta carátula"><img alt="" draggable="false"></button><button class="eq-flecha eq-antes" aria-label="Carátula anterior">‹</button><button class="eq-flecha eq-despues" aria-label="Carátula siguiente">›</button></div>
       <div class="orbita-pie"><div><strong class="orbita-titulo">Cargando…</strong><span class="orbita-artista"></span></div><button class="orbita-play" aria-label="Reproducir la carátula elegida">▶</button></div>
     </div>
+    <a class="traer" href="#spotify"><i>＋</i><div><strong>Importar lista de Spotify</strong><span>Pega el enlace y se actualiza sola</span></div></a>
     <div class="atajos">
       <button class="atajo a-dj" data-accion="dj"><i>✦</i><strong>Mi DJ</strong><span>Mezcla a tu gusto</span></button>
       <a class="atajo a-globo" href="#globo"><i>◍</i><strong>Globo 3D</strong><span>Radios del mundo</span></a>
@@ -861,7 +863,7 @@ addEventListener('drop', e => {
 });
 
 $('[data-accion=nueva-lista]').onclick = () => crearLista();
-$('#buscador').onsubmit = e => { e.preventDefault(); const h = `#buscar/${encodeURIComponent($('#q').value.trim())}`; location.hash === h ? pintar() : (location.hash = h); };
+$('#buscador').onsubmit = e => { e.preventDefault(); if (idSpotify($('#q').value)) { traerLista($('#q').value); $('#q').value = ''; return; } const h = `#buscar/${encodeURIComponent($('#q').value.trim())}`; location.hash === h ? pintar() : (location.hash = h); };
 
 function pintarModos() {
   $('#azar').classList.toggle('si', azar);
