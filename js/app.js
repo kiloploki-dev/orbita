@@ -130,6 +130,20 @@ function estadoBoton(suena) {
 }
 
 async function sonarYT(t, yo) {
+  // Las canciones del catálogo buscan su vídeo la primera vez y se quedan con él.
+  t.videoId ||= bd.pistas[t.id]?.videoId;
+  if (!t.videoId) {
+    cerrarYT();
+    pintarAhora();
+    if (!bd.claveYT) {
+      location.hash = '#youtube';
+      return avisar('Para oírla falta tu clave gratuita de YouTube');
+    }
+    try { t.videoId = (await F.buscarYouTube(`${t.artist} ${t.title}`, bd.claveYT))[0]?.videoId; }
+    catch (e) { return yo === intento && avisar(`YouTube: ${e.message}`); }
+    if (yo !== intento) return;
+    if (!t.videoId) return fallo();
+  }
   enYT = true;
   $('#yt').hidden = false;
   pintarAhora();
@@ -583,18 +597,11 @@ function pintar() {
     const mias = biblioteca().filter(t => `${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(q));
     v.innerHTML = `<h1>«${esc(arg)}»</h1>
       ${mias.length ? `<h2>En tu biblioteca</h2>${filas(mias)}` : ''}
-      <h2>YouTube</h2>${bd.claveYT ? cargando('b0') : '<p class="nota">Las canciones famosas están aquí. <a class="boton" href="#youtube">Activar YouTube</a></p>'}
+      <h2>Canciones</h2>${bd.claveYT ? '' : '<p class="nota">Para oírlas activa YouTube una vez. <a class="boton" href="#youtube">Activar</a></p>'}${cargando('b0')}
       <h2>Audius</h2>${cargando('b1')}<h2>Creative Commons</h2>${cargando('b2')}
       <h2>Álbumes y conciertos</h2>${cargando('b3')}<h2>Sesiones de DJ</h2>${cargando('b5')}<h2>Radios</h2>${cargando('b4')}`;
     hueco('#b5', p => F.buscarMixcloud(arg, p), filas);
-    if (bd.claveYT) {
-      const paginas = [''];
-      hueco('#b0', async p => {
-        const r = await F.buscarYouTube(arg, bd.claveYT, paginas[p]);
-        paginas[p + 1] = r.siguiente;
-        return r;
-      }, p => tocarTodo(p) + filas(p));
-    }
+    hueco('#b0', () => F.buscarCanciones(arg), p => tocarTodo(p) + filas(p));
     hueco('#b1', p => F.buscarAudius(arg, p), p => tocarTodo(p) + filas(p));
     hueco('#b2', p => F.buscarCC(arg, p), filas);
     hueco('#b3', p => F.buscarAlbumes(arg, p), tarjetasIA);

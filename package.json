@@ -1,0 +1,17 @@
+{
+  "name": "orbita",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "web": "node -e \"const f=require('fs');f.rmSync('www',{recursive:true,force:true});for(const p of ['index.html','estilo.css','manifest.webmanifest','sw.js','js','iconos'])f.cpSync(p,'www/'+p,{recursive:true})\""
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/ios": "8.7.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.7.2"
+  }
+}

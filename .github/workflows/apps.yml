@@ -1,0 +1,42 @@
+# Compila las apps de Órbita para Android (.apk) y iPhone (.ipa sin firmar).
+name: Apps
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      # Misma firma en cada compilación: así se actualiza sin desinstalar (y sin perder listas).
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: firma-android }
+      - run: |
+          mkdir -p ~/.android
+          test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - run: npm install && npm run web && npx cap add android
+      - run: npx capacitor-assets generate --android --iconBackgroundColor '#120f1d' --splashBackgroundColor '#120f1d'
+      - run: cd android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../Orbita.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Orbita-Android, path: Orbita.apk }
+  iphone:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install && npm run web && npx cap add ios
+      - run: npx capacitor-assets generate --ios --iconBackgroundColor '#120f1d' --splashBackgroundColor '#120f1d'
+      - run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr Orbita.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: Orbita-iPhone, path: Orbita.ipa }

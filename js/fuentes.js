@@ -118,6 +118,16 @@ export async function buscarYouTube(q, clave, pagina = '') {
   return Object.assign(lista, { hay: !!d.nextPageToken, siguiente: d.nextPageToken });
 }
 
+// ---------- catálogo de canciones (ficha y carátula de iTunes) ----------
+// Solo dice qué canción es; suena con el reproductor oficial de YouTube.
+export async function buscarCanciones(q) {
+  const d = await json(`https://itunes.apple.com/search?media=music&entity=song&limit=100&country=ES&term=${encodeURIComponent(q)}`);
+  return d.results.map(t => ({
+    id: `it:${t.trackId}`, src: 'youtube', title: t.trackName, artist: t.artistName, album: t.collectionName || 'Sencillos',
+    cover: t.artworkUrl100?.replace('100x100', '600x600') || '', dur: Math.round((t.trackTimeMillis || 0) / 1000),
+  }));
+}
+
 // ---------- Mixcloud: sesiones de DJ ----------
 export async function buscarMixcloud(q, pag = 0) {
   const d = await json(`https://api.mixcloud.com/search/?type=cloudcast&limit=12&offset=${pag * 12}&q=${encodeURIComponent(q)}`);
