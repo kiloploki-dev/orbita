@@ -5,7 +5,23 @@ export function ecualizador(caja, pistas, { portada, tocar, energia }) {
   const lista = pistas.filter(portada).slice(0, 12);
   if (!lista.length) { caja.remove(); return; }
   const escena = caja.querySelector('.eq-escena'), lienzo = escena.querySelector('canvas');
-  const tapa = escena.querySelector('.eq-caratula'), img = tapa.querySelector('img');
+  const flujo = escena.querySelector('.flujo');
+  // Carrusel 3D: la elegida de frente y las demás giradas a los lados.
+  const tapas = lista.map((t, i) => {
+    const b = document.createElement('button'), img = new Image();
+    b.className = 'eq-tapa';
+    b.setAttribute('aria-label', `${t.title} · ${t.artist}`);
+    img.alt = '';
+    img.draggable = false;
+    // Si la carátula no carga, queda el título en su sitio.
+    img.onerror = () => b.append(t.title);
+    img.src = portada(t);
+    b.append(img);
+    b.onclick = () => { if (movido > 8) return; if (i === n) tocar(lista, n); else pasar(i - n); };
+    flujo.append(b);
+    return b;
+  });
+  let tapa = tapas[0];
   const titulo = caja.querySelector('.orbita-titulo'), artista = caja.querySelector('.orbita-artista');
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const c = lienzo.getContext('2d');
@@ -13,16 +29,26 @@ export function ecualizador(caja, pistas, { portada, tocar, energia }) {
 
   function elegir(i) {
     n = (i + lista.length) % lista.length;
-    img.src = portada(lista[n]);
+    const m = lista.length;
+    tapas.forEach((b, k) => {
+      const d = ((k - n + m + Math.floor(m / 2)) % m) - Math.floor(m / 2), a = Math.abs(d);
+      b.style.setProperty('--d', d);
+      b.style.setProperty('--s', Math.sign(d));
+      b.style.setProperty('--a', a);
+      b.style.zIndex = 20 - a;
+      b.classList.toggle('lejos', a > 3);
+      b.classList.toggle('eq-caratula', !d);
+      b.tabIndex = d ? -1 : 0;
+      b.style.removeProperty('--golpe');
+    });
+    tapa = tapas[n];
     titulo.textContent = lista[n].title;
     artista.textContent = lista[n].artist;
-    if (!quieto) tapa.animate([{ opacity: 0, transform: 'scale(.86)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
   }
   const pasar = d => { tocado = performance.now(); elegir(n + d); };
   escena.querySelector('.eq-antes').onclick = () => pasar(-1);
   escena.querySelector('.eq-despues').onclick = () => pasar(1);
   caja.querySelector('.orbita-play').onclick = () => tocar(lista, n);
-  tapa.onclick = () => { if (movido <= 8) tocar(lista, n); };
   // Deslizar con el dedo cambia de carátula.
   escena.onpointerdown = e => { x = e.clientX; movido = 0; };
   escena.onpointerup = e => {

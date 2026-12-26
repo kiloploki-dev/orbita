@@ -13,7 +13,7 @@ async function json(url) {
 // ---------- Audius: artistas independientes que publican gratis ----------
 const deAudius = t => ({
   id: `audius:${t.id}`, src: 'audius', title: t.title, artist: t.user?.name || 'Desconocido',
-  album: t.album_backlink?.playlist_name || 'Sencillos',
+  album: t.album_backlink?.playlist_name || 'Sencillos', genero: t.genre || '',
   cover: t.artwork?.['480x480'] || '', dur: t.duration || 0, bajable: !!t.is_downloadable,
   url: `https://api.audius.co/v1/tracks/${encodeURIComponent(t.id)}/stream?${APP}`,
 });
@@ -161,3 +161,15 @@ export async function radiosMapa() {
       cover: s.favicon?.startsWith('https:') ? s.favicon : '', dur: 0, url: s.url_resolved },
   }));
 }
+
+// ---------- artistas parecidos: MusicBrainz + ListenBrainz, abiertos y sin clave ----------
+export async function artistasParecidos(nombre) {
+  const q = encodeURIComponent(`artist:"${nombre.replace(/["\\]/g, ' ')}"`);
+  // MusicBrainz solo admite una petición por segundo: si está ocupado, se reintenta.
+  const ficha = () => json(`https://musicbrainz.org/ws/2/artist?fmt=json&limit=1&query=${q}`);
+  const a = (await ficha().catch(() => new Promise(r => setTimeout(r, 2000)).then(ficha))).artists?.[0];
+  if (!a) return [];
+  const d = await json(`https://labs.api.listenbrainz.org/similar-artists/json?artist_mbids=${a.id}&algorithm=session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30`);
+  return d.slice(0, 25).map(x => x.name);
+}
+

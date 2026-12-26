@@ -104,3 +104,28 @@ export function leerSpotify(html) {
   if (!pistas.length) throw new Error('No encuentro canciones: ¿la lista es pública?');
   return { nombre: e.name, pistas };
 }
+
+// Para comparar nombres sin fijarse en mayúsculas, acentos ni signos.
+export const llave = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// El primer artista de "A, B feat. C".
+export const principal = a => String(a).split(/,| feat\.? | ft\.? /i)[0].trim();
+
+
+// Ficha de canción que llega de otra persona: solo lo necesario y direcciones seguras.
+export function limpiarPista(t) {
+  if (!t || !['audius', 'cc', 'archive', 'radio', 'youtube', 'mixcloud'].includes(t.src)) return null;
+  const texto = v => String(v ?? '').slice(0, 300), web = v => /^https:\/\/[^\s"'<>\\]+$/.test(v) && v.length < 900 ? v : '';
+  const r = { id: texto(t.id), src: t.src, title: texto(t.title), artist: texto(t.artist), album: texto(t.album), dur: Number(t.dur) || 0, cover: web(t.cover) };
+  if (web(t.url)) r.url = t.url;
+  if (/^[\w-]{11}$/.test(t.videoId)) r.videoId = t.videoId;
+  if (t.src === 'mixcloud' && /^\/[^\s"'<>]+$/.test(t.clave)) r.clave = t.clave;
+  if (!r.id || (!r.url && !['youtube', 'mixcloud'].includes(t.src))) return null;
+  return r;
+}
+
+// Sin argumento inventa un código; con él, lo deja solo en letras y cifras válidas.
+export function codigoSala(texto, rnd = Math.random) {
+  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  if (texto === undefined) return Array.from({ length: 8 }, () => letras[Math.floor(rnd() * letras.length)]).join('');
+  return String(texto).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+}

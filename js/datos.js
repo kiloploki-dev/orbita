@@ -21,7 +21,7 @@ export const leerArchivo = id => op('archivos', 'readonly', s => s.get(id));
 export const borrarArchivo = id => op('archivos', 'readwrite', s => s.delete(id));
 
 // pistas: ficha de cada canción guardada o escuchada; el resto solo guarda ids.
-export const bd = { pistas: {}, favoritos: [], listas: [], historial: [], locales: [], guardadas: [], volumen: 0.8 };
+export const bd = { pistas: {}, favoritos: [], listas: [], historial: [], locales: [], guardadas: [], vetados: [], volumen: 0.8, fundido: 6 };
 
 export async function cargar() {
   Object.assign(bd, await op('estado', 'readonly', s => s.get('todo')) || {});
