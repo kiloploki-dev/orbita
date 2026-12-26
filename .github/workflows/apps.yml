@@ -27,7 +27,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Orbita-Android, path: Orbita.apk }
   iphone:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
