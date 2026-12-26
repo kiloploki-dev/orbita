@@ -2,5 +2,9 @@
   "appId": "io.github.kiloplokidev.orbita",
   "appName": "Órbita",
   "webDir": "www",
-  "backgroundColor": "#120f1d"
+  "backgroundColor": "#120f1d",
+  "server": {
+    "url": "https://kiloploki-dev.github.io/orbita/",
+    "errorPath": "index.html"
+  }
 }
