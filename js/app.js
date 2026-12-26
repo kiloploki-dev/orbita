@@ -4,7 +4,7 @@ import { orden, id3, delNombre, mezcla } from './nucleo.js';
 import { globo, buscarLetra, reproductorMC } from './extras.js';
 import { galaxia } from './visual.js';
 import { reproductorYT } from './youtube.js';
-import { orbita } from './portada.js';
+import { ecualizador } from './portada.js';
 import * as fondo from './segundo-plano.js';
 
 const $ = s => document.querySelector(s);
@@ -64,7 +64,8 @@ function energia() {
     return b.map((_, i) => muestras[i] / 255);
   }
   const t = performance.now() / 1000;
-  return b.map((_, i) => 0.25 + 0.2 * Math.sin(t * 4 + i * 0.7) * Math.sin(t * 1.3 + i));
+  const golpe = Math.pow(1 - (t * 2) % 1, 3);
+  return b.map((_, i) => Math.min(1, 0.22 + golpe * 0.6 * (1 - i / 32) + 0.24 * Math.abs(Math.sin(t * (3 + i % 5) + i * 1.7))));
 }
 
 let cola = [], ord = [], paso = 0, azar = false, repetir = false, intento = 0;
@@ -599,8 +600,8 @@ function pintarInicio(v) {
     <p class="saludo">${saludo}</p>
     <h1 class="titular">Tu música <em>en órbita</em></h1>
     <div class="orbita" id="orbita">
-      <div class="orbita-escena"><div class="planeta"></div><div class="anillo"></div></div>
-      <div class="orbita-pie"><div><strong class="orbita-titulo">Cargando…</strong><span class="orbita-artista"></span></div><button class="orbita-play" aria-label="Reproducir la carátula de delante">▶</button></div>
+      <div class="eq-escena"><canvas aria-hidden="true"></canvas><button class="eq-caratula" aria-label="Reproducir esta carátula"><img alt="" draggable="false"></button><button class="eq-flecha eq-antes" aria-label="Carátula anterior">‹</button><button class="eq-flecha eq-despues" aria-label="Carátula siguiente">›</button></div>
+      <div class="orbita-pie"><div><strong class="orbita-titulo">Cargando…</strong><span class="orbita-artista"></span></div><button class="orbita-play" aria-label="Reproducir la carátula elegida">▶</button></div>
     </div>
     <div class="atajos">
       <button class="atajo a-dj" data-accion="dj"><i>✦</i><strong>Mi DJ</strong><span>Mezcla a tu gusto</span></button>
@@ -619,7 +620,7 @@ function pintarInicio(v) {
   const vez = vuelta;
   const anillo = F.tendencias(genero);
   anillo.then(p => {
-    if (vez === vuelta) orbita($('#orbita'), p, { portada, tocar: reproducir });
+    if (vez === vuelta) ecualizador($('#orbita'), p, { portada, tocar: reproducir, energia });
   }).catch(() => { if (vez === vuelta) $('#orbita').remove(); });
   // La lista de éxitos es un extra: si no responde, la portada sigue entera.
   F.exitos().then(p => {

@@ -1,53 +1,97 @@
-// Portada: un anillo 3D de carátulas que gira solo, se arrastra con el dedo y suena al tocarlo.
-export function orbita(caja, pistas, { portada, tocar }) {
+// Portada: un ecualizador 3D que baila con la música, con la carátula elegida flotando encima.
+const BARRAS = 24, FILAS = 7;
+
+export function ecualizador(caja, pistas, { portada, tocar, energia }) {
   const lista = pistas.filter(portada).slice(0, 12);
-  if (lista.length < 3) { caja.remove(); return; }
-  const paso = 360 / lista.length;
-  const anillo = caja.querySelector('.anillo');
-  anillo.innerHTML = lista.map((t, i) =>
-    `<button class="luna" style="--a:${i * paso}deg" data-n="${i}" aria-label="Reproducir ${i + 1}"><img alt="" draggable="false"></button>`).join('');
-  anillo.querySelectorAll('img').forEach((img, i) => { img.src = portada(lista[i]); });
+  if (!lista.length) { caja.remove(); return; }
+  const escena = caja.querySelector('.eq-escena'), lienzo = escena.querySelector('canvas');
+  const tapa = escena.querySelector('.eq-caratula'), img = tapa.querySelector('img');
   const titulo = caja.querySelector('.orbita-titulo'), artista = caja.querySelector('.orbita-artista');
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let giro = 0, vel = 0, x = null, movido = 0, frente = -1;
+  const c = lienzo.getContext('2d');
+  let n = 0, x = null, movido = 0, tocado = performance.now();
 
-  const delante = () => ((Math.round(-giro / paso) % lista.length) + lista.length) % lista.length;
-  function pintar() {
-    anillo.style.setProperty('--giro', `${giro}deg`);
-    const n = delante();
-    if (n === frente) return;
-    frente = n;
+  function elegir(i) {
+    n = (i + lista.length) % lista.length;
+    img.src = portada(lista[n]);
     titulo.textContent = lista[n].title;
     artista.textContent = lista[n].artist;
-    anillo.querySelectorAll('.luna').forEach((l, i) => l.classList.toggle('delante', i === n));
+    if (!quieto) tapa.animate([{ opacity: 0, transform: 'scale(.86)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
   }
-  caja.querySelector('.orbita-play').onclick = () => tocar(lista, frente);
-  const escena = caja.querySelector('.orbita-escena');
-  escena.onpointerdown = e => { x = e.clientX; movido = 0; vel = 0; };
-  escena.onpointermove = e => {
+  const pasar = d => { tocado = performance.now(); elegir(n + d); };
+  escena.querySelector('.eq-antes').onclick = () => pasar(-1);
+  escena.querySelector('.eq-despues').onclick = () => pasar(1);
+  caja.querySelector('.orbita-play').onclick = () => tocar(lista, n);
+  tapa.onclick = () => { if (movido <= 8) tocar(lista, n); };
+  // Deslizar con el dedo cambia de carátula.
+  escena.onpointerdown = e => { x = e.clientX; movido = 0; };
+  escena.onpointerup = e => {
     if (x === null) return;
     const d = e.clientX - x;
-    x = e.clientX;
-    movido += Math.abs(d);
-    // Se captura solo al arrastrar: así un toque sigue llegando a la carátula.
-    if (movido > 6) escena.setPointerCapture(e.pointerId);
-    vel = d * 0.28;
-    giro += vel;
-    pintar();
+    movido = Math.abs(d);
+    x = null;
+    if (movido > 40) pasar(d < 0 ? 1 : -1);
   };
-  escena.onpointerup = escena.onpointercancel = () => { x = null; };
-  anillo.onclick = e => {
-    const l = e.target.closest('.luna');
-    if (l && movido <= 6) tocar(lista, Number(l.dataset.n));
-  };
-  function cuadro() {
+  escena.onpointercancel = () => { x = null; };
+
+  // Cada fila es un instante anterior: el sonido se aleja hacia el fondo.
+  const filas = Array.from({ length: FILAS }, () => new Array(BARRAS).fill(0.04));
+  const picos = new Array(BARRAS).fill(0);
+  let ultima = 0;
+
+  function cuadro(ahora = 0) {
     if (!caja.isConnected) return;
-    requestAnimationFrame(cuadro);
-    if (x !== null || document.hidden) return;
-    if (Math.abs(vel) > 0.12) vel *= 0.95; else vel = quieto ? 0 : -0.12;
-    giro += vel;
-    pintar();
+    if (quieto) setTimeout(cuadro, 1000); else requestAnimationFrame(cuadro);
+    const marco = lienzo.getBoundingClientRect();
+    if (document.hidden || marco.bottom < 0 || !marco.width) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2), w = marco.width, h = marco.height;
+    if (lienzo.width !== Math.round(w * dpr)) { lienzo.width = Math.round(w * dpr); lienzo.height = Math.round(h * dpr); }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+
+    const bandas = energia(), suena = bandas.some(v => v > 0.02);
+    const nivel = filas[0].map((antes, i) => {
+      // Graves en el centro y agudos hacia los lados.
+      const d = Math.abs(i - (BARRAS - 1) / 2) / (BARRAS / 2);
+      const meta = suena ? Math.pow(bandas[Math.floor(d * 22)], 2.2) : 0.1 + 0.08 * Math.sin(ahora / 700 + i * 0.55);
+      return antes + (meta - antes) * (meta > antes ? 0.55 : 0.14);
+    });
+    if (ahora - ultima > 75) { ultima = ahora; filas.pop(); filas.splice(1, 0, filas[0]); }
+    filas[0] = nivel;
+
+    const paso = Math.min(w * 0.96, 900) / BARRAS, suelo = h * 0.86, alto = h * 0.52;
+    for (let f = FILAS - 1; f >= 0; f--) {
+      const p = 1 / (1 + f * 0.11), ancho = paso * p * 0.68, base = suelo - f * h * 0.055;
+      for (let i = 0; i < BARRAS; i++) {
+        const izq = w / 2 + (i - BARRAS / 2) * paso * p + (paso * p - ancho) / 2;
+        const a = Math.max(3, filas[f][i] * alto * p);
+        const tono = 8 + 38 * (1 - Math.abs(i - (BARRAS - 1) / 2) / (BARRAS / 2));
+        if (f) {
+          c.fillStyle = `hsla(${(tono + 360 - f * 16) % 360},85%,${58 - f * 4}%,${0.6 - f * 0.07})`;
+          c.fillRect(izq, base - a, ancho, a);
+          continue;
+        }
+        // Primera fila: columnas de luces con volumen, pico que cae y reflejo.
+        const fondo = ancho * 0.28;
+        for (let y = 0; y < a; y += 7) {
+          const altura = y / alto, luz = 52 + altura * 28;
+          c.fillStyle = `hsl(${tono + altura * 14},95%,${luz}%)`;
+          c.fillRect(izq, base - y - 5, ancho - fondo, 5);
+          c.fillStyle = `hsl(${tono + altura * 14},80%,${luz - 24}%)`;
+          c.fillRect(izq + ancho - fondo, base - y - 6, fondo, 5);
+          if (y < a * 0.45) {
+            c.fillStyle = `hsla(${tono},95%,60%,${0.22 * (1 - y / (a * 0.45))})`;
+            c.fillRect(izq, base + y + 4, ancho - fondo, 5);
+          }
+        }
+        picos[i] = Math.max(picos[i] - alto * 0.006, a);
+        c.fillStyle = '#fff3dc';
+        c.fillRect(izq, base - picos[i] - 9, ancho - fondo, 3);
+      }
+    }
+    if (!quieto && !suena && ahora - tocado > 6000) { tocado = ahora; elegir(n + 1); }
+    tapa.style.setProperty('--golpe', suena ? (nivel[11] + nivel[12]) / 2 : 0);
   }
-  pintar();
+  elegir(0);
   cuadro();
 }
