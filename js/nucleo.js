@@ -86,3 +86,21 @@ export function mezcla(conocidas, nuevas, n = 40, rnd = Math.random) {
   }
   return r;
 }
+
+// Enlace o URI de Spotify -> { tipo, id }.
+export function idSpotify(texto) {
+  const m = String(texto).match(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:embed\/)?|spotify:)(playlist|album)[/:]([A-Za-z0-9]{22})(?![A-Za-z0-9])/);
+  return m && { tipo: m[1], id: m[2] };
+}
+
+// La página pública para incrustar una lista trae sus canciones en un bloque JSON.
+export function leerSpotify(html) {
+  const json = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  const e = json && JSON.parse(json).props?.pageProps?.state?.data?.entity;
+  const pistas = (e?.trackList || []).filter(t => /^spotify:track:/.test(t.uri)).map(t => ({
+    id: `sp:${t.uri.slice(14)}`, src: 'youtube', title: t.title, artist: String(t.subtitle || '').replace(/\u00a0/g, ' '),
+    album: e.name, dur: Math.round((t.duration || 0) / 1000), cover: '',
+  }));
+  if (!pistas.length) throw new Error('No encuentro canciones: ¿la lista es pública?');
+  return { nombre: e.name, pistas };
+}

@@ -5,6 +5,8 @@ import { globo, buscarLetra, reproductorMC } from './extras.js';
 import { galaxia } from './visual.js';
 import { reproductorYT } from './youtube.js';
 import { ecualizador } from './portada.js';
+import { traer } from './spotify.js';
+import { idSpotify } from './nucleo.js';
 import * as fondo from './segundo-plano.js';
 
 const $ = s => document.querySelector(s);
@@ -436,12 +438,58 @@ function anadir(l, t) {
 }
 
 function elegirLista(t) {
-  dialogo(`<h3>Añadir a una lista</h3>${bd.listas.map(l => `<button class="opcion" value="${l.id}">${esc(l.nombre)}</button>`).join('')}
+  dialogo(`<h3>Añadir a una lista</h3>${bd.listas.filter(l => !l.spotify).map(l => `<button class="opcion" value="${l.id}">${esc(l.nombre)}</button>`).join('')}
     <button class="opcion" value="nueva">＋ Nueva lista…</button><button class="opcion" value="">Cancelar</button>`,
     r => {
       if (r === 'nueva') setTimeout(() => crearLista(t));
       else if (r) anadir(bd.listas.find(l => l.id === r), t);
     });
+}
+
+// ---------- listas de Spotify ----------
+async function sincronizar(l) {
+  const { nombre, pistas } = await traer(l.spotify);
+  // Lo ya conocido se conserva: así no se vuelve a buscar su vídeo.
+  for (const t of pistas) bd.pistas[t.id] = { ...t, ...bd.pistas[t.id] };
+  const ids = [...new Set(pistas.map(t => t.id))];
+  const cambia = l.nombre !== nombre || l.ids.join() !== ids.join();
+  Object.assign(l, { nombre, ids, al: Date.now() });
+  await guardar();
+  return cambia;
+}
+
+let alDia = false;
+async function ponerAlDia(edad = 36e5) {
+  if (alDia) return;
+  alDia = true;
+  for (const l of bd.listas.filter(l => l.spotify && Date.now() - l.al >= edad)) {
+    try {
+      // Sin conexión o si Spotify falla, la lista se queda como estaba.
+      if (!await sincronizar(l)) continue;
+      pintarMenu();
+      if (location.hash === `#lista/${l.id}`) pintar();
+    } catch { }
+  }
+  alDia = false;
+}
+
+async function traerLista(enlace) {
+  const spotify = idSpotify(enlace);
+  if (!spotify) return avisar('Pega el enlace de una lista o un álbum de Spotify');
+  const id = `sp${spotify.id}`;
+  const vieja = bd.listas.find(l => l.id === id);
+  const l = vieja || { id, nombre: '', ids: [], spotify, al: 0 };
+  avisar('Trayendo la lista…');
+  try {
+    if (!vieja) bd.listas.push(l);
+    await sincronizar(l);
+  } catch (e) {
+    if (!vieja) bd.listas = bd.listas.filter(x => x !== l);
+    return avisar(e.message);
+  }
+  pintarMenu();
+  avisar(`${l.ids.length} canciones en «${l.nombre}»`);
+  location.hash = `#lista/${l.id}`;
 }
 
 // ---------- archivos propios ----------
@@ -493,10 +541,13 @@ async function restaurar(f) {
     bd.favoritos = [...new Set([...bd.favoritos, ...c.favoritos.filter(id => bd.pistas[id])])];
     for (const l of c.listas) {
       const limpia = { id: String(l.id).replace(/\W/g, ''), nombre: String(l.nombre), ids: l.ids.filter(id => bd.pistas[id]) };
+      const sp = l.spotify && idSpotify(`spotify:${l.spotify.tipo}:${l.spotify.id}`);
+      if (sp) Object.assign(limpia, { spotify: sp, al: 0 });
       if (!bd.listas.some(x => x.id === limpia.id)) bd.listas.push(limpia);
     }
     await guardar();
     pintarMenu();
+    ponerAlDia(0);
     avisar('Copia restaurada');
   } catch { avisar('Ese archivo no es una copia de Órbita'); }
 }
@@ -679,6 +730,10 @@ function pintar() {
       <form id="form-clave" class="clave"><input name="clave" type="password" placeholder="Tu clave de API" autocomplete="off" required><button class="boton principal">Guardar</button>
       ${bd.claveYT ? '<button type="button" class="boton" data-accion="quitar-clave">Quitar clave</button>' : ''}</form>
       <p class="nota">La clave se queda en este navegador y solo se envía a Google.</p>`;
+  } else if (ruta === 'spotify') {
+    v.innerHTML = `<h1>Traer de Spotify</h1><p class="nota">En Spotify abre tu lista, pulsa <b>⋯ → Compartir → Copiar enlace</b> y pégalo aquí. Tiene que ser pública. Órbita la vuelve a leer sola para traer los cambios.</p>
+      <form id="form-spotify" class="clave"><input name="enlace" type="url" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" required><button class="boton principal">Traer lista</button></form>
+      ${bd.claveYT ? '' : '<p class="nota">Para oír las canciones activa YouTube una vez. <a class="boton" href="#youtube">Activar</a></p>'}`;
   } else if (ruta === 'ia') {
     v.innerHTML = cargando('al');
     hueco('#al', () => F.pistasDeAlbum(arg), p => `<h1>${esc(p[0].album)}</h1><p class="nota">${esc(p[0].artist)} · <a href="https://archive.org/details/${encodeURIComponent(arg)}" target="_blank" rel="noopener">ficha y licencia</a></p>${tocarTodo(p)}${filas(p)}`);
@@ -705,8 +760,9 @@ function pintar() {
   } else if (ruta === 'lista') {
     const l = bd.listas.find(x => x.id === arg);
     if (!l) { location.hash = '#inicio'; return; }
-    v.innerHTML = bloque(l.nombre, fichas(l.ids), 'Lista vacía. Pulsa ＋ en una canción para añadirla.', true) +
-      `<div class="acciones"><button class="boton" data-accion="renombrar">Cambiar nombre</button><button class="boton" data-accion="borrar-lista">Borrar lista</button></div>`;
+    v.innerHTML = bloque(l.nombre, fichas(l.ids), 'Lista vacía. Pulsa ＋ en una canción para añadirla.', !l.spotify) +
+      (l.spotify ? `<p class="nota">Se actualiza sola desde Spotify. Última vez: ${new Date(l.al).toLocaleString('es')}</p>` : '') +
+      `<div class="acciones">${l.spotify ? '<button class="boton" data-accion="actualizar">Actualizar ahora</button>' : '<button class="boton" data-accion="renombrar">Cambiar nombre</button>'}<button class="boton" data-accion="borrar-lista">Borrar lista</button></div>`;
   } else if (ruta === 'mimusica') {
     v.innerHTML = `<h1>Mis archivos</h1><div class="soltar"><p>Arrastra aquí tus canciones (MP3, M4A, FLAC, OGG, WAV)</p>
       <div class="acciones" style="justify-content:center"><label class="boton principal">Elegir carpeta<input id="carpeta" type="file" webkitdirectory hidden></label>
@@ -756,6 +812,7 @@ $('#vista').addEventListener('click', e => {
     limpiar: () => confirmar('¿Borrar todo el historial?', () => { bd.historial = []; guardar(); pintar(); }),
     exportar,
     'nueva-lista': () => crearLista(),
+    actualizar: () => sincronizar(lista).then(() => { pintarMenu(); pintar(); avisar('Lista al día'); }, e => avisar(e.message)),
     'quitar-clave': () => { delete bd.claveYT; guardar(); pintar(); },
     mas: () => verMas(b),
     dj,
@@ -766,6 +823,7 @@ $('#vista').addEventListener('click', e => {
 
 $('#vista').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.accion === 'tocar') e.target.click(); });
 $('#vista').addEventListener('submit', async e => {
+  if (e.target.id === 'form-spotify') { e.preventDefault(); return traerLista(e.target.enlace.value); }
   if (e.target.id !== 'form-clave') return;
   e.preventDefault();
   bd.claveYT = e.target.clave.value.trim();
@@ -855,5 +913,8 @@ await cargar();
 $('#vol').value = bd.volumen;
 pintarMenu();
 pintar();
+ponerAlDia(0);
+setInterval(ponerAlDia, 6e5);
+addEventListener('visibilitychange', () => document.hidden || ponerAlDia(6e4));
 galaxia($('#cielo'), 1400, energia, () => $('#escena').hidden, () => 0.68, 1.9);
 galaxia($('#galaxia'), 2200, energia, () => !$('#escena').hidden);
