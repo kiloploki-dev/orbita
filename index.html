@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120f1d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="iconos/icono-180.png">
+  <title>Órbita · Mi música</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23ff5c38'/><circle cx='16' cy='16' r='4' fill='%23120f1d'/></svg>">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <canvas id="cielo" aria-hidden="true"></canvas>
+
+  <div id="app">
+    <nav id="menu">
+      <div class="marca"><span class="disco-mini"></span>Órbita</div>
+      <a class="tab" href="#inicio">Inicio</a>
+      <a class="tab" href="#buscar">Buscar</a>
+      <a class="tab" href="#radio">Radio</a>
+      <a class="tab" href="#youtube">YouTube</a>
+      <a class="tab solo-movil" href="#biblioteca">Biblioteca</a>
+      <h4>Tu biblioteca</h4>
+      <a href="#favoritos">Favoritos</a>
+      <a href="#artistas">Artistas</a>
+      <a href="#albumes">Álbumes</a>
+      <a href="#mimusica">Mis archivos</a>
+      <a href="#historial">Historial</a>
+      <h4>Listas <button data-accion="nueva-lista" title="Crear lista" aria-label="Crear lista">+</button></h4>
+      <div id="listas"></div>
+    </nav>
+
+    <main>
+      <form id="buscador" role="search">
+        <input id="q" type="search" placeholder="Canciones, artistas, álbumes, radios…" autocomplete="off">
+      </form>
+      <section id="vista"></section>
+    </main>
+
+    <footer id="barra">
+      <div class="ahora">
+        <button id="abrir-escena" title="Abrir el escenario" aria-label="Abrir el escenario"><img id="mini" alt=""></button>
+        <div><strong id="titulo">Elige algo para escuchar</strong><span id="artista"></span></div>
+        <button id="fav" title="Favorito" aria-label="Favorito">♡</button>
+      </div>
+      <div class="centro">
+        <div class="botones">
+          <button id="azar" title="Aleatorio" aria-label="Aleatorio">⇄</button>
+          <button id="ant" title="Anterior" aria-label="Anterior">⏮</button>
+          <button id="play" title="Reproducir o pausar" aria-label="Reproducir o pausar">▶</button>
+          <button id="sig" title="Siguiente" aria-label="Siguiente">⏭</button>
+          <button id="rep" title="Repetir" aria-label="Repetir">↻</button>
+        </div>
+        <div class="progreso"><span id="t0">0:00</span><input id="pos" type="range" min="0" max="1000" value="0" aria-label="Posición"><span id="t1">0:00</span></div>
+      </div>
+      <div class="extra">
+        <button id="ver-cola" title="Cola" aria-label="Cola">☰</button>
+        <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
+      </div>
+    </footer>
+  </div>
+
+  <div id="escena" hidden>
+    <canvas id="galaxia"></canvas>
+    <button id="cerrar-escena" aria-label="Cerrar">✕</button>
+    <div class="vinilo"><img id="vinilo-img" alt=""></div>
+    <div class="rotulo"><strong id="e-titulo"></strong><span id="e-artista"></span></div>
+    <div id="mandos"></div>
+  </div>
+
+  <div id="yt" hidden>
+    <button id="yt-cerrar" aria-label="Cerrar el vídeo">✕</button>
+    <div id="yt-marco"></div>
+  </div>
+
+  <dialog id="dialogo"></dialog>
+  <div id="aviso" role="status"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
