@@ -152,3 +152,22 @@ main{background:rgba(34,28,52,.22);backdrop-filter:none}
   #yt{right:8px;left:8px;width:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
   #aviso{bottom:160px;width:max-content;max-width:92vw}
 }
+/* globo, letra y Mixcloud */
+#globo{mask-image:radial-gradient(closest-side,#000 96%,transparent);display:block;width:100%;height:min(66vh,620px);touch-action:none;cursor:grab}
+#globo:active{cursor:grabbing}
+.dj{box-shadow:0 0 30px rgba(255,92,56,.55)}
+#letra{position:relative;z-index:1;width:min(640px,100%);flex:1;min-height:0;overflow:auto;text-align:center;padding:30% 8px;scrollbar-width:none;mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+#letra p{font:700 clamp(22px,3.2vw,34px)/1.2 "Bahnschrift",sans-serif-condensed,sans-serif;margin:14px 0;opacity:.32;transition:opacity .3s,transform .3s}
+#letra p.va{opacity:1;transform:scale(1.07);color:var(--acento2)}
+#letra.quieta{padding-top:24px}
+#letra.quieta p{opacity:.9;font-size:19px}
+#escena.con-letra .vinilo{display:none}
+#mc{position:fixed;right:18px;bottom:112px;z-index:6;width:360px;background:#000;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#mc iframe{border:0;display:block;border-radius:12px}
+#mc-cerrar{position:absolute;top:-12px;right:-8px;width:28px;height:28px;border-radius:50%;background:var(--acento);color:#1a0d09}
+@media(max-width:760px){
+  #mc{right:8px;left:8px;width:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
+  #globo{height:56dvh}
+  #escena.con-letra .rotulo{margin-top:-14px}
+  .fila .iconos button{width:36px}
+}

@@ -62,3 +62,27 @@ export function delNombre(nombre, ruta = '') {
     album: carpetas.at(-1) || 'Sin álbum',
   };
 }
+
+// Letra con tiempos "[01:23.45] texto" a una lista ordenada.
+export function leerLRC(lrc) {
+  const r = [];
+  for (const linea of lrc.split('\n')) {
+    const texto = linea.replace(/\[[^\]]*\]/g, '').trim();
+    for (const m of linea.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) r.push({ t: m[1] * 60 + Number(m[2]), texto });
+  }
+  return r.sort((a, b) => a.t - b.t);
+}
+
+// Sesión del DJ: una conocida por cada dos nuevas, sin repetir y evitando artista seguido.
+export function mezcla(conocidas, nuevas, n = 40, rnd = Math.random) {
+  const barajar = l => { const o = orden(l.length, 0, false); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o.map(i => l[i]); };
+  const vistas = new Set();
+  const unicas = l => barajar(l).filter(t => !vistas.has(t.id) && vistas.add(t.id));
+  const a = unicas(conocidas), b = unicas(nuevas), cola = [], r = [];
+  while ((a.length || b.length) && cola.length < n) cola.push(...a.splice(0, 1), ...b.splice(0, 2));
+  while (cola.length && r.length < n) {
+    const i = cola.findIndex(t => t.artist !== r.at(-1)?.artist);
+    r.push(...cola.splice(Math.max(i, 0), 1));
+  }
+  return r;
+}

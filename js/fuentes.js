@@ -14,7 +14,7 @@ async function json(url) {
 const deAudius = t => ({
   id: `audius:${t.id}`, src: 'audius', title: t.title, artist: t.user?.name || 'Desconocido',
   album: t.album_backlink?.playlist_name || 'Sencillos',
-  cover: t.artwork?.['480x480'] || '', dur: t.duration || 0,
+  cover: t.artwork?.['480x480'] || '', dur: t.duration || 0, bajable: !!t.is_downloadable,
   url: `https://api.audius.co/v1/tracks/${encodeURIComponent(t.id)}/stream?${APP}`,
 });
 // `hay` avisa de que quedan más resultados que pedir.
@@ -116,4 +116,28 @@ export async function buscarYouTube(q, clave, pagina = '') {
     cover: v.snippet.thumbnails?.medium?.url || '', url: `https://www.youtube.com/watch?v=${v.id.videoId}`,
   }));
   return Object.assign(lista, { hay: !!d.nextPageToken, siguiente: d.nextPageToken });
+}
+
+// ---------- Mixcloud: sesiones de DJ ----------
+export async function buscarMixcloud(q, pag = 0) {
+  const d = await json(`https://api.mixcloud.com/search/?type=cloudcast&limit=12&offset=${pag * 12}&q=${encodeURIComponent(q)}`);
+  return conMas(d.data.map(s => ({
+    id: `mc:${s.key}`, src: 'mixcloud', clave: s.key, title: s.name, artist: s.user?.name || 'DJ', album: 'Sesiones',
+    cover: s.pictures?.large || '', dur: s.audio_length || 0, url: s.url,
+  })), !!d.paging?.next);
+}
+
+// ---------- emisoras con coordenadas, para el globo ----------
+export async function radiosMapa() {
+  const p = new URLSearchParams({ limit: 4000, order: 'clickcount', reverse: true, hidebroken: true, is_https: true, has_geo_info: true });
+  let d;
+  for (const host of ['de1', 'de2', 'fi1']) {
+    try { d = await json(`https://${host}.api.radio-browser.info/json/stations/search?${p}`); break; }
+    catch (e) { if (host === 'fi1') throw e; }
+  }
+  return d.filter(s => !s.hls && s.url_resolved?.startsWith('https:') && s.geo_lat != null).map(s => ({
+    lat: s.geo_lat, lon: s.geo_long,
+    pista: { id: `radio:${s.stationuuid}`, src: 'radio', title: s.name.trim(), artist: s.country || 'Radio', album: 'Radio en directo',
+      cover: s.favicon?.startsWith('https:') ? s.favicon : '', dur: 0, url: s.url_resolved },
+  }));
 }

@@ -19,10 +19,12 @@
       <a class="tab" href="#inicio">Inicio</a>
       <a class="tab" href="#buscar">Buscar</a>
       <a class="tab" href="#radio">Radio</a>
+      <a href="#globo">Globo 3D</a>
       <a class="tab" href="#youtube">YouTube</a>
       <a class="tab solo-movil" href="#biblioteca">Biblioteca</a>
       <h4>Tu biblioteca</h4>
       <a href="#favoritos">Favoritos</a>
+      <a href="#guardadas">Sin conexión</a>
       <a href="#artistas">Artistas</a>
       <a href="#albumes">Álbumes</a>
       <a href="#mimusica">Mis archivos</a>
@@ -66,12 +68,19 @@
     <button id="cerrar-escena" aria-label="Cerrar">✕</button>
     <div class="vinilo"><img id="vinilo-img" alt=""></div>
     <div class="rotulo"><strong id="e-titulo"></strong><span id="e-artista"></span></div>
+    <div id="letra" hidden></div>
     <div id="mandos"></div>
+    <button id="ver-letra" class="boton">Letra</button>
   </div>
 
   <div id="yt" hidden>
     <button id="yt-cerrar" aria-label="Cerrar el vídeo">✕</button>
     <div id="yt-marco"></div>
+  </div>
+
+  <div id="mc" hidden>
+    <button id="mc-cerrar" aria-label="Cerrar Mixcloud">✕</button>
+    <div id="mc-marco"></div>
   </div>
 
   <dialog id="dialogo"></dialog>

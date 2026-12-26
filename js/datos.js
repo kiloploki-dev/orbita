@@ -21,7 +21,7 @@ export const leerArchivo = id => op('archivos', 'readonly', s => s.get(id));
 export const borrarArchivo = id => op('archivos', 'readwrite', s => s.delete(id));
 
 // pistas: ficha de cada canción guardada o escuchada; el resto solo guarda ids.
-export const bd = { pistas: {}, favoritos: [], listas: [], historial: [], locales: [], volumen: 0.8 };
+export const bd = { pistas: {}, favoritos: [], listas: [], historial: [], locales: [], guardadas: [], volumen: 0.8 };
 
 export async function cargar() {
   Object.assign(bd, await op('estado', 'readonly', s => s.get('todo')) || {});
@@ -29,7 +29,7 @@ export async function cargar() {
 }
 
 export function guardar() {
-  const usadas = new Set([...bd.favoritos, ...bd.locales, ...bd.historial.map(h => h.id), ...bd.listas.flatMap(l => l.ids)]);
+  const usadas = new Set([...bd.favoritos, ...bd.locales, ...bd.guardadas, ...bd.historial.map(h => h.id), ...bd.listas.flatMap(l => l.ids)]);
   for (const id in bd.pistas) if (!usadas.has(id)) delete bd.pistas[id];
   return op('estado', 'readwrite', s => s.put(bd, 'todo'));
 }

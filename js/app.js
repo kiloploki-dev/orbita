@@ -1,6 +1,7 @@
 import * as F from './fuentes.js';
 import { bd, cargar, guardar, guardarArchivo, leerArchivo, borrarArchivo } from './datos.js';
-import { orden, id3, delNombre } from './nucleo.js';
+import { orden, id3, delNombre, mezcla } from './nucleo.js';
+import { globo, buscarLetra, reproductorMC } from './extras.js';
 import { galaxia } from './visual.js';
 import { reproductorYT } from './youtube.js';
 
@@ -8,7 +9,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const reloj = s => !isFinite(s) || s <= 0 ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const tono = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-const NOMBRES = { audius: 'Audius', cc: 'Creative Commons', archive: 'Archive', radio: 'Radio', local: 'Tuya', youtube: 'YouTube' };
+const NOMBRES = { audius: 'Audius', cc: 'Creative Commons', archive: 'Archive', radio: 'Radio', local: 'Tuya', youtube: 'YouTube', mixcloud: 'Mixcloud' };
 
 function avisar(t) {
   const a = $('#aviso');
@@ -55,8 +56,8 @@ function prepararOndas() {
 const muestras = new Uint8Array(64);
 function energia() {
   const b = new Array(32).fill(0);
-  if (enYT ? !ytSuena : audio.paused) return b;
-  if (!enYT && audio === conOndas && analizador) {
+  if (enYT ? !ytSuena : enMC ? !mcSuena : audio.paused) return b;
+  if (!enYT && !enMC && audio === conOndas && analizador) {
     analizador.getByteFrequencyData(muestras);
     return b.map((_, i) => muestras[i] / 255);
   }
@@ -73,10 +74,17 @@ async function sonar() {
   const yo = ++intento;
   conOndas.pause();
   directo.pause();
-  if (t.src === 'youtube') return sonarYT(t, yo);
+  if (t.src === 'youtube') { cerrarMC(); return sonarYT(t, yo); }
   cerrarYT();
+  if (t.src === 'mixcloud') return sonarMC(t, yo);
+  cerrarMC();
   let url = t.url;
-  if (t.src === 'local') {
+  const copia = bd.guardadas.includes(t.id) && await leerArchivo(t.id);
+  if (yo !== intento) return;
+  if (copia) {
+    if (blobAnterior) URL.revokeObjectURL(blobAnterior);
+    url = blobAnterior = URL.createObjectURL(copia);
+  } else if (t.src === 'local') {
     const blob = await leerArchivo(t.id);
     if (yo !== intento) return;
     if (!blob) return avisar('Ese archivo ya no está guardado. Vuelve a añadirlo.');
@@ -84,7 +92,7 @@ async function sonar() {
     url = blobAnterior = URL.createObjectURL(blob);
   }
   // En el móvil se evita Web Audio: con la pantalla apagada se quedaría mudo.
-  audio = tactil || t.src === 'radio' || t.src === 'cc' ? directo : conOndas;
+  audio = tactil || (!copia && (t.src === 'radio' || t.src === 'cc')) ? directo : conOndas;
   if (audio === conOndas) prepararOndas();
   audio.volume = bd.volumen;
   audio.src = url;
@@ -147,6 +155,120 @@ function cerrarYT() {
   estadoBoton(false);
 }
 
+// ---------- Mixcloud ----------
+let mc, enMC = false, mcSuena = false, mcT = 0, mcTotal = 0;
+
+async function sonarMC(t, yo) {
+  enMC = true;
+  mcT = mcTotal = 0;
+  $('#mc').hidden = false;
+  pintarAhora();
+  try {
+    mc = await reproductorMC($('#mc-marco'), t.clave, {
+      estado: suena => {
+        if (!enMC) return;
+        mcSuena = suena;
+        estadoBoton(suena);
+        if (suena && actual()?.src === 'mixcloud' && bd.historial[0]?.id !== actual().id) registrar(actual());
+      },
+      fin: () => enMC && saltar(1, true),
+      tiempo: (pos, total) => {
+        if (!enMC) return;
+        mcT = pos; mcTotal = total;
+        $('#t0').textContent = reloj(pos);
+        $('#t1').textContent = reloj(total);
+        $('#pos').value = total ? (pos / total) * 1000 : 0;
+      },
+    });
+  } catch (e) { return avisar(e.message); }
+  if (yo !== intento && !enMC) mc.pause();
+}
+
+function cerrarMC() {
+  if (!enMC) return;
+  enMC = mcSuena = false;
+  mc?.pause();
+  $('#mc').hidden = true;
+  estadoBoton(false);
+}
+
+// ---------- sin conexión ----------
+const bajable = t => t.bajable || t.src === 'cc' || t.src === 'archive';
+
+async function guardarCopia(t, boton) {
+  if (bd.guardadas.includes(t.id)) {
+    await borrarArchivo(t.id);
+    bd.guardadas = bd.guardadas.filter(x => x !== t.id);
+    await guardar();
+    avisar('Copia borrada de este aparato');
+    return pintar();
+  }
+  boton.disabled = true;
+  boton.textContent = '…';
+  try {
+    const r = await fetch(t.url);
+    if (!r.ok) throw 0;
+    await guardarArchivo(t.id, await r.blob());
+    bd.pistas[t.id] = t;
+    bd.guardadas.unshift(t.id);
+    await guardar();
+    boton.textContent = '✓';
+    boton.classList.add('si');
+    avisar('Guardada para oírla sin conexión');
+  } catch {
+    boton.textContent = '⤓';
+    avisar('Esta canción no deja guardarse');
+  }
+  boton.disabled = false;
+}
+
+// ---------- DJ ----------
+async function dj() {
+  avisar('Preparando tu mezcla…');
+  const mias = [...fichas(bd.favoritos), ...recientes()].filter(t => !['radio', 'mixcloud'].includes(t.src));
+  const peso = new Map();
+  for (const t of mias) if (t.artist !== 'Desconocido') peso.set(t.artist, (peso.get(t.artist) || 0) + (bd.favoritos.includes(t.id) ? 3 : 1));
+  const artistas = [...peso].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+  const pedidas = await Promise.allSettled([...artistas.map(a => F.buscarAudius(a).then(l => l.slice(0, 8))), F.tendencias('').then(l => l.slice(0, 30))]);
+  const lista = mezcla(mias, pedidas.flatMap(p => p.value || []));
+  if (!lista.length) return avisar('No pude preparar la mezcla. ¿Hay conexión?');
+  azar = false;
+  pintarModos();
+  reproducir(lista);
+  avisar(artistas.length ? `Tu DJ: ${lista.length} canciones a partir de lo que oyes` : `Tu DJ: ${lista.length} éxitos para empezar`);
+}
+
+// ---------- letra ----------
+let letra = null, letraDe = null, linea = -1;
+const tiempo = () => enYT ? yt?.getCurrentTime() || 0 : enMC ? mcT : audio.currentTime;
+
+async function pintarLetra() {
+  const t = actual(), caja = $('#letra');
+  if (caja.hidden || !t || letraDe === t.id) return;
+  letraDe = t.id;
+  letra = null;
+  linea = -1;
+  caja.innerHTML = '<p>Buscando la letra…</p>';
+  let r;
+  try { r = await buscarLetra(t); }
+  catch { if (letraDe === t.id) { caja.innerHTML = '<p>No pude consultar la letra. Cierra y vuelve a probar.</p>'; letraDe = null; } return; }
+  if (letraDe !== t.id) return;
+  letra = r;
+  caja.innerHTML = r ? r.lineas.map(l => `<p>${esc(l.texto) || '♪'}</p>`).join('') : '<p>No hay letra para esta canción.</p>';
+  caja.classList.toggle('quieta', !r?.sincronizada);
+}
+
+setInterval(() => {
+  if ($('#escena').hidden || $('#letra').hidden || !letra?.sincronizada) return;
+  const ahora = tiempo() + 0.2;
+  const n = letra.lineas.findLastIndex(l => l.t <= ahora);
+  if (n === linea) return;
+  linea = n;
+  [...$('#letra').children].forEach((p, i) => p.classList.toggle('va', i === n));
+  const p = $('#letra').children[Math.max(n, 0)];
+  $('#letra').scrollTo({ top: p.offsetTop - $('#letra').clientHeight / 2, behavior: 'smooth' });
+}, 250);
+
 setInterval(() => {
   if (!enYT || !yt) return;
   const t = yt.getCurrentTime() || 0, total = yt.getDuration() || 0;
@@ -184,6 +306,7 @@ function saltar(d, solo = false) {
 
 function alternar() {
   if (!actual()) return reproducir(recientes());
+  if (actual().src === 'mixcloud') return !enMC ? sonar() : mc?.togglePlay();
   if (actual().src === 'youtube') return !enYT ? sonar() : ytSuena ? yt?.pauseVideo() : yt?.playVideo();
   if (audio.paused) { if (audio === conOndas) contexto?.resume(); audio.play().catch(() => sonar()); }
   else audio.pause();
@@ -220,6 +343,7 @@ function pintarAhora() {
   $('#fav').classList.toggle('si', f);
   document.title = `${t.title} · ${t.artist}`;
   marcarSonando();
+  pintarLetra();
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album, artwork: portada(t) ? [{ src: portada(t) }] : [] });
   }
@@ -367,6 +491,7 @@ function filas(pistas, enLista) {
       <div class="iconos">
         <button data-accion="fav" class="${f ? 'si' : ''}" title="Favorito">${f ? '♥' : '♡'}</button>
         <button data-accion="a-lista" title="Añadir a una lista">＋</button>
+        ${bajable(t) ? `<button data-accion="bajar" class="${bd.guardadas.includes(t.id) ? 'si' : ''}" title="Oír sin conexión">${bd.guardadas.includes(t.id) ? '✓' : '⤓'}</button>` : ''}
         ${enLista ? '<button data-accion="subir" title="Subir">↑</button><button data-accion="quitar" title="Quitar de la lista">✕</button>' : ''}
         ${location.hash === '#mimusica' ? '<button data-accion="borrar-local" title="Quitar de Órbita">✕</button>' : ''}
       </div></div>`;
@@ -436,17 +561,20 @@ function pintar() {
   let arg = '';
   try { arg = decodeURIComponent(resto.join('/')); } catch { }
   const v = $('#vista');
-  const deBiblioteca = ['favoritos', 'artistas', 'albumes', 'mimusica', 'historial', 'artista', 'album', 'lista'].includes(ruta);
-  document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('activo', a.getAttribute('href') === (location.hash || '#inicio') || (deBiblioteca && a.getAttribute('href') === '#biblioteca')));
+  const deBiblioteca = ['guardadas', 'favoritos', 'artistas', 'albumes', 'mimusica', 'historial', 'artista', 'album', 'lista'].includes(ruta);
+  document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('activo', a.getAttribute('href') === (location.hash || '#inicio') || (ruta === 'globo' && a.getAttribute('href') === '#radio' && !$('#menu a[href="#globo"]').offsetParent) || (deBiblioteca && a.getAttribute('href') === '#biblioteca')));
 
   if (ruta === 'inicio') {
     const r = recientes().slice(0, 5);
-    v.innerHTML = `<div class="heroe"><h1>Tu música gira aquí</h1><p>Sin cuota y sin anuncios añadidos. Artistas independientes, música Creative Commons, conciertos autorizados, radios del mundo y tus propios archivos.</p></div>
+    v.innerHTML = `<div class="heroe"><h1>Tu música gira aquí</h1><p>Sin cuota y sin anuncios añadidos. Artistas independientes, música Creative Commons, conciertos autorizados, radios del mundo y tus propios archivos.</p>
+      <div class="acciones"><button class="boton principal dj" data-accion="dj">✦ Mi DJ</button><a class="boton" href="#globo">🌍 Globo de radios</a></div></div>
       ${r.length ? `<h2>Lo último que sonó</h2>${filas(r)}` : ''}
       <h2>Suena ahora en Audius</h2>
       <div class="acciones">${GENEROS.map(g => `<button class="boton${g === genero ? ' principal' : ''}" data-genero="${g}">${g || 'Todo'}</button>`).join('')}</div>
       ${cargando('h1')}
-      <h2>Álbumes libres del Internet Archive</h2>${cargando('h2')}`;
+      <h2>Álbumes libres del Internet Archive</h2>${cargando('h2')}
+      <h2>Sesiones de DJ en Mixcloud</h2>${cargando('h3')}`;
+    hueco('#h3', p => F.buscarMixcloud(genero || 'dj set', p), filas);
     hueco('#h1', () => F.tendencias(genero), p => tocarTodo(p) + filas(p));
     hueco('#h2', p => F.buscarAlbumes('', p), tarjetasIA);
   } else if (ruta === 'buscar') {
@@ -457,7 +585,8 @@ function pintar() {
       ${mias.length ? `<h2>En tu biblioteca</h2>${filas(mias)}` : ''}
       <h2>YouTube</h2>${bd.claveYT ? cargando('b0') : '<p class="nota">Las canciones famosas están aquí. <a class="boton" href="#youtube">Activar YouTube</a></p>'}
       <h2>Audius</h2>${cargando('b1')}<h2>Creative Commons</h2>${cargando('b2')}
-      <h2>Álbumes y conciertos</h2>${cargando('b3')}<h2>Radios</h2>${cargando('b4')}`;
+      <h2>Álbumes y conciertos</h2>${cargando('b3')}<h2>Sesiones de DJ</h2>${cargando('b5')}<h2>Radios</h2>${cargando('b4')}`;
+    hueco('#b5', p => F.buscarMixcloud(arg, p), filas);
     if (bd.claveYT) {
       const paginas = [''];
       hueco('#b0', async p => {
@@ -471,9 +600,19 @@ function pintar() {
     hueco('#b3', p => F.buscarAlbumes(arg, p), tarjetasIA);
     hueco('#b4', () => F.radios(arg), p => filas(p.slice(0, 8)));
   } else if (ruta === 'radio') {
-    v.innerHTML = `<h1>Radio en directo</h1><div class="acciones">${[['ES', 'España'], ['MX', 'México'], ['AR', 'Argentina'], ['CO', 'Colombia'], ['US', 'EE. UU.'], ['GB', 'Reino Unido'], ['', 'Todo el mundo']]
+    v.innerHTML = `<h1>Radio en directo</h1><div class="acciones"><a class="boton principal" href="#globo">🌍 Ver el globo</a></div><div class="acciones">${[['ES', 'España'], ['MX', 'México'], ['AR', 'Argentina'], ['CO', 'Colombia'], ['US', 'EE. UU.'], ['GB', 'Reino Unido'], ['', 'Todo el mundo']]
       .map(([c, n]) => `<button class="boton${c === pais ? ' principal' : ''}" data-pais="${c}">${n}</button>`).join('')}</div>${cargando('r')}`;
     hueco('#r', () => F.radios('', pais), filas);
+  } else if (ruta === 'globo') {
+    v.innerHTML = `<h1>El mundo en directo</h1><p class="nota">Gira el globo, acerca y toca un punto para oír esa emisora.</p><canvas id="globo" aria-label="Globo de emisoras"></canvas>${cargando('g')}`;
+    const vez = vuelta;
+    F.radiosMapa().then(e => {
+      if (vez !== vuelta) return;
+      $('#g').innerHTML = `<p class="nota">${e.length} emisoras en el mapa.</p>`;
+      globo($('#globo'), e, lista => { reproducir(lista); avisar(`${lista[0].title} · ${lista[0].artist}`); }, () => actual()?.id);
+    }).catch(() => { if (vez === vuelta) $('#g').innerHTML = vacio('No pude cargar las emisoras. Prueba en un momento.'); });
+  } else if (ruta === 'guardadas') {
+    v.innerHTML = bloque('Sin conexión', fichas(bd.guardadas), 'Pulsa ⤓ en una canción con licencia libre y se quedará guardada en este aparato.');
   } else if (ruta === 'youtube') {
     v.innerHTML = `<h1>YouTube</h1><p class="nota">${bd.claveYT ? 'Activado. Busca arriba cualquier canción.' : 'Necesita una clave gratuita de Google (unas 100 búsquedas al día).'}</p>
       <ol class="pasos"><li>Entra en <a class="boton" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud</a> con tu cuenta, crea un proyecto y pulsa <b>Habilitar</b>.</li>
@@ -487,7 +626,7 @@ function pintar() {
   } else if (ruta === 'biblioteca') {
     const enlaces = [...[...document.querySelectorAll('#menu a:not(.tab)')].filter(a => !a.closest('#listas')), ...document.querySelectorAll('#listas a')];
     v.innerHTML = `<h1>Tu biblioteca</h1><div class="estantes">${enlaces.map(a => `<a href="${a.getAttribute('href')}" style="--h:${tono(a.textContent)}">${esc(a.textContent)}</a>`).join('')}</div>
-      <div class="acciones"><button class="boton principal" data-accion="nueva-lista">＋ Nueva lista</button></div>`;
+      <div class="acciones"><button class="boton" data-accion="dj">✦ Mi DJ</button><button class="boton principal" data-accion="nueva-lista">＋ Nueva lista</button></div>`;
   } else if (ruta === 'favoritos') {
     v.innerHTML = bloque('Favoritos', fichas(bd.favoritos), 'Pulsa ♡ en cualquier canción y aparecerá aquí.');
   } else if (ruta === 'historial') {
@@ -560,6 +699,8 @@ $('#vista').addEventListener('click', e => {
     'nueva-lista': () => crearLista(),
     'quitar-clave': () => { delete bd.claveYT; guardar(); pintar(); },
     mas: () => verMas(b),
+    dj,
+    bajar: () => guardarCopia(t, b),
   };
   hacer[b.dataset.accion]?.();
 });
@@ -595,7 +736,7 @@ function pintarModos() {
 $('#play').onclick = alternar;
 $('#sig').onclick = () => saltar(1);
 $('#ant').onclick = () => {
-  if ((enYT ? yt?.getCurrentTime() : audio.currentTime) > 4) enYT ? yt.seekTo(0, true) : (audio.currentTime = 0);
+  if (tiempo() > 4) enYT ? yt.seekTo(0, true) : enMC ? mc.seek(0) : (audio.currentTime = 0);
   else saltar(-1);
 };
 $('#azar').onclick = () => {
@@ -609,6 +750,7 @@ $('#fav').onclick = () => actual() && favorito(actual());
 $('#pos').oninput = e => {
   const parte = e.target.value / 1000;
   if (enYT) yt?.seekTo(parte * yt.getDuration(), true);
+  else if (enMC) mc?.seek(parte * mcTotal);
   else if (isFinite(audio.duration)) audio.currentTime = parte * audio.duration;
 };
 $('#vol').oninput = e => { bd.volumen = Number(e.target.value); conOndas.volume = directo.volume = bd.volumen; yt?.setVolume(bd.volumen * 100); };
@@ -619,10 +761,20 @@ $('#ver-cola').onclick = () => {
     r => { if (r !== '') { paso = Number(r); sonar(); } });
 };
 $('#yt-cerrar').onclick = cerrarYT;
+$('#mc-cerrar').onclick = cerrarMC;
+$('#ver-letra').onclick = () => {
+  const abrir = $('#letra').hidden;
+  $('#letra').hidden = !abrir;
+  $('#escena').classList.toggle('con-letra', abrir);
+  linea = -1;
+  pintarLetra();
+};
 // Los mandos viajan al escenario mientras está abierto.
 function escena(abierta) {
   $('#escena').hidden = !abierta;
+  linea = -1;
   const [centro, extra, fav] = ['.centro', '.extra', '#fav'].map($);
+  if (abierta) pintarLetra();
   if (abierta) $('#mandos').append(centro, fav, extra);
   else { $('#barra').append(centro, extra); $('.ahora').append(fav); }
 }
