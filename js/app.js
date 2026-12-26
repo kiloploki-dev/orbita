@@ -4,6 +4,8 @@ import { orden, id3, delNombre, mezcla } from './nucleo.js';
 import { globo, buscarLetra, reproductorMC } from './extras.js';
 import { galaxia } from './visual.js';
 import { reproductorYT } from './youtube.js';
+import { orbita } from './portada.js';
+import * as fondo from './segundo-plano.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -335,8 +337,10 @@ for (const a of [conOndas, directo]) {
     if (isFinite(a.duration) && a.duration) $('#pos').value = (a.currentTime / a.duration) * 1000;
     else $('#pos').value = 0;
   });
+  for (const ev of ['playing', 'pause', 'seeked']) a.addEventListener(ev, () => a === audio && fondo.posicion(a));
   for (const ev of ['play', 'pause']) a.addEventListener(ev, () => {
     if (a !== audio) return;
+    fondo.estado(a.paused ? 'paused' : 'playing');
     $('#play').textContent = a.paused ? '▶' : '⏸';
     document.body.classList.toggle('sonando', !a.paused);
   });
@@ -358,6 +362,9 @@ function pintarAhora() {
   document.title = `${t.title} · ${t.artist}`;
   marcarSonando();
   pintarLetra();
+  // YouTube y Mixcloud no pueden sonar con el móvil bloqueado: sin mandos para ellos.
+  if (t.src === 'youtube' || t.src === 'mixcloud') fondo.estado('none');
+  else fondo.ficha(t, portada(t));
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album, artwork: portada(t) ? [{ src: portada(t) }] : [] });
   }
@@ -368,6 +375,14 @@ if ('mediaSession' in navigator) {
   for (const [k, fn] of [['play', alternar], ['pause', alternar], ['nexttrack', () => saltar(1)], ['previoustrack', () => saltar(-1)]])
     navigator.mediaSession.setActionHandler(k, fn);
 }
+
+fondo.mandos({
+  play: () => { if (audio.paused) alternar(); },
+  pause: () => { if (!audio.paused) alternar(); },
+  nexttrack: () => saltar(1),
+  previoustrack: () => saltar(-1),
+  seekto: d => { if (d.seekTime != null && isFinite(audio.duration)) audio.currentTime = d.seekTime; },
+});
 
 // ---------- favoritos, listas ----------
 function favorito(t) {
@@ -568,6 +583,53 @@ async function verMas(boton) {
 }
 const cargando = id => `<div id="${id}"><p class="nota">Cargando…</p></div>`;
 
+// ---------- portada ----------
+function carril(pistas, numerado) {
+  const n = visibles.push(pistas) - 1;
+  return `<div class="carril${numerado ? ' top' : ''}">${pistas.map((t, i) =>
+    `<button class="disco" data-accion="tocar" data-l="${n}" data-i="${i}">${numerado ? `<b>${i + 1}</b>` : ''}${arte(t.title, portada(t))}<strong>${esc(t.title)}</strong><span>${esc(t.artist)}</span></button>`).join('')}</div>`;
+}
+const MODOS = [['', 'Todo', 12], ['Latin', 'Latina', 340], ['Pop', 'Pop', 290], ['Hip-Hop/Rap', 'Urbana', 40], ['Electronic', 'Electrónica', 200], ['Rock', 'Rock', 0], ['Ambient', 'Calma', 165], ['Jazz', 'Jazz', 230], ['Classical', 'Clásica', 45]];
+
+function pintarInicio(v) {
+  const hora = new Date().getHours();
+  const saludo = hora >= 6 && hora < 13 ? 'Buenos días' : hora >= 13 && hora < 21 ? 'Buenas tardes' : 'Buenas noches';
+  const r = recientes().slice(0, 12);
+  v.innerHTML = `<div class="portada">
+    <p class="saludo">${saludo}</p>
+    <h1 class="titular">Tu música <em>en órbita</em></h1>
+    <div class="orbita" id="orbita">
+      <div class="orbita-escena"><div class="planeta"></div><div class="anillo"></div></div>
+      <div class="orbita-pie"><div><strong class="orbita-titulo">Cargando…</strong><span class="orbita-artista"></span></div><button class="orbita-play" aria-label="Reproducir la carátula de delante">▶</button></div>
+    </div>
+    <div class="atajos">
+      <button class="atajo a-dj" data-accion="dj"><i>✦</i><strong>Mi DJ</strong><span>Mezcla a tu gusto</span></button>
+      <a class="atajo a-globo" href="#globo"><i>◍</i><strong>Globo 3D</strong><span>Radios del mundo</span></a>
+      <a class="atajo a-fav" href="#favoritos"><i>♥</i><strong>Favoritos</strong><span>${bd.favoritos.length} guardadas</span></a>
+      <a class="atajo a-mias" href="#mimusica"><i>♫</i><strong>Mis archivos</strong><span>Suenan sin conexión</span></a>
+    </div>
+  </div>
+  ${r.length ? `<h2>Sigue escuchando</h2>${carril(r)}` : ''}
+  <div id="h0"></div>
+  <h2>Elige tu ambiente</h2>
+  <div class="modos">${MODOS.map(([g, n, h]) => `<button class="modo${g === genero ? ' puesto' : ''}" style="--h:${h}" data-genero="${g}">${n}</button>`).join('')}</div>
+  <h2>Suena ahora</h2>${cargando('h1')}
+  <h2>Álbumes libres</h2>${cargando('h2')}
+  <h2>Sesiones de DJ</h2>${cargando('h3')}`;
+  const vez = vuelta;
+  const anillo = F.tendencias(genero);
+  anillo.then(p => {
+    if (vez === vuelta) orbita($('#orbita'), p, { portada, tocar: reproducir });
+  }).catch(() => { if (vez === vuelta) $('#orbita').remove(); });
+  // La lista de éxitos es un extra: si no responde, la portada sigue entera.
+  F.exitos().then(p => {
+    if (vez === vuelta && p.length) $('#h0').innerHTML = `<h2>Éxitos en España</h2>${bd.claveYT ? '' : '<p class="nota">Para oírlos activa YouTube una vez. <a class="boton" href="#youtube">Activar</a></p>'}${carril(p, true)}`;
+  }).catch(() => {});
+  hueco('#h1', () => anillo, p => tocarTodo(p) + filas(p));
+  hueco('#h2', p => F.buscarAlbumes('', p), tarjetasIA);
+  hueco('#h3', p => F.buscarMixcloud(genero || 'dj set', p), filas);
+}
+
 function pintar() {
   vuelta++;
   visibles = [];
@@ -579,18 +641,7 @@ function pintar() {
   document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('activo', a.getAttribute('href') === (location.hash || '#inicio') || (ruta === 'globo' && a.getAttribute('href') === '#radio' && !$('#menu a[href="#globo"]').offsetParent) || (deBiblioteca && a.getAttribute('href') === '#biblioteca')));
 
   if (ruta === 'inicio') {
-    const r = recientes().slice(0, 5);
-    v.innerHTML = `<div class="heroe"><h1>Tu música gira aquí</h1><p>Sin cuota y sin anuncios añadidos. Artistas independientes, música Creative Commons, conciertos autorizados, radios del mundo y tus propios archivos.</p>
-      <div class="acciones"><button class="boton principal dj" data-accion="dj">✦ Mi DJ</button><a class="boton" href="#globo">🌍 Globo de radios</a></div></div>
-      ${r.length ? `<h2>Lo último que sonó</h2>${filas(r)}` : ''}
-      <h2>Suena ahora en Audius</h2>
-      <div class="acciones">${GENEROS.map(g => `<button class="boton${g === genero ? ' principal' : ''}" data-genero="${g}">${g || 'Todo'}</button>`).join('')}</div>
-      ${cargando('h1')}
-      <h2>Álbumes libres del Internet Archive</h2>${cargando('h2')}
-      <h2>Sesiones de DJ en Mixcloud</h2>${cargando('h3')}`;
-    hueco('#h3', p => F.buscarMixcloud(genero || 'dj set', p), filas);
-    hueco('#h1', () => F.tendencias(genero), p => tocarTodo(p) + filas(p));
-    hueco('#h2', p => F.buscarAlbumes('', p), tarjetasIA);
+    pintarInicio(v);
   } else if (ruta === 'buscar') {
     if (!arg) { v.innerHTML = `<h1>Buscar</h1>${vacio('Escribe arriba y pulsa Intro. Busco a la vez en tu biblioteca y en todos los catálogos.')}`; $('#q').focus(); return; }
     const q = arg.toLowerCase();
@@ -676,7 +727,7 @@ $('#vista').addEventListener('click', e => {
   if (!b) return;
   if (b.dataset.genero !== undefined) { genero = b.dataset.genero; return pintar(); }
   if (b.dataset.pais !== undefined) { pais = b.dataset.pais; return pintar(); }
-  const fila = b.closest('.fila');
+  const fila = b.closest('[data-l]');
   const pistas = fila && visibles[fila.dataset.l];
   const t = pistas?.[fila.dataset.i];
   const lista = bd.listas.find(l => location.hash === `#lista/${l.id}`);

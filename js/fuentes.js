@@ -128,6 +128,16 @@ export async function buscarCanciones(q) {
   }));
 }
 
+// Las más escuchadas hoy según la lista pública de iTunes.
+export async function exitos() {
+  const d = await json('https://itunes.apple.com/es/rss/topsongs/limit=30/json');
+  return (d.feed.entry || []).map(e => ({
+    id: `it:${e.id.attributes['im:id']}`, src: 'youtube', title: e['im:name'].label, artist: e['im:artist'].label,
+    album: e['im:collection']?.['im:name'].label || 'Sencillos', dur: 0,
+    cover: e['im:image'].at(-1).label.replace(/\/\d+x\d+bb/, '/400x400bb'),
+  }));
+}
+
 // ---------- Mixcloud: sesiones de DJ ----------
 export async function buscarMixcloud(q, pag = 0) {
   const d = await json(`https://api.mixcloud.com/search/?type=cloudcast&limit=12&offset=${pag * 12}&q=${encodeURIComponent(q)}`);

@@ -33,6 +33,17 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install && npm run web && npx cap add ios
+      # Sin esto iPhone corta la música al bloquear.
+      - run: |
+          /usr/libexec/PlistBuddy -c 'Add :UIBackgroundModes array' -c 'Add :UIBackgroundModes:0 string audio' ios/App/App/Info.plist
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('ios/App/App/AppDelegate.swift')
+          s = p.read_text().replace('import UIKit', 'import UIKit\nimport AVFoundation', 1)
+          s, n = re.subn(r'(didFinishLaunchingWithOptions[^{]*\{)', r'\1\n        try? AVAudioSession.sharedInstance().setCategory(.playback)', s, count=1)
+          assert n == 1 and 'import AVFoundation' in s
+          p.write_text(s)
+          PY
       - run: npx capacitor-assets generate --ios --iconBackgroundColor '#120f1d' --splashBackgroundColor '#120f1d'
       - run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build

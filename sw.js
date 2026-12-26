@@ -1,7 +1,7 @@
 // Guarda la interfaz para abrirla sin conexión. Primero la red, así nunca se queda vieja.
-const CAJA = 'orbita-2';
+const CAJA = 'orbita-3';
 // Se guarda todo al instalar: así abre sin conexión desde la primera visita.
-const BASE = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'js/app.js', 'js/datos.js', 'js/extras.js', 'js/fuentes.js', 'js/nucleo.js', 'js/visual.js', 'js/youtube.js', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png'];
+const BASE = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'js/app.js', 'js/datos.js', 'js/extras.js', 'js/fuentes.js', 'js/nucleo.js', 'js/portada.js', 'js/segundo-plano.js', 'js/visual.js', 'js/youtube.js', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CAJA).then(c => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {
